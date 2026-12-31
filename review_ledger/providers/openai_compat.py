@@ -136,7 +136,9 @@ class OpenAIProvider:
         message_obj = choices[0].get("message", {})
         if not isinstance(message_obj, dict):
             raise ApiError(0, "invalid message format in response")
-        content = message_obj.get("content") or ""
+        content = message_obj.get("content")
+        if not isinstance(content, str):
+            content = ""
         finish_reason = choices[0].get("finish_reason")
         completion = "truncated" if finish_reason == "length" else "complete"
 
