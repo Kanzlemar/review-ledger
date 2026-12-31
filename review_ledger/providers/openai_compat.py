@@ -133,12 +133,13 @@ class OpenAIProvider:
         choices = payload.get("choices")
         if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
             raise ApiError(0, "no choices returned by OpenAI API")
+            raise ApiError(0, "no choices returned by OpenAI API")
         message_obj = choices[0].get("message", {})
         if not isinstance(message_obj, dict):
             raise ApiError(0, "invalid message format in response")
         content = message_obj.get("content")
         if not isinstance(content, str):
-            raise ApiError(0, "invalid message content in response")
+            content = str(content) if content is not None else ""
         finish_reason = choices[0].get("finish_reason")
         completion = "truncated" if finish_reason == "length" else "complete"
 
