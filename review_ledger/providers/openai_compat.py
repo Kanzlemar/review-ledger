@@ -12,12 +12,15 @@ import urllib.request
 from collections.abc import Callable
 from typing import Any
 
+import os
 from review_ledger.providers.base import (
     MIN_REQUEST_TIMEOUT,
     ApiError,
     BriefError,
     ProbeResult,
     ProviderResult,
+    call_with_retry,
+    clamp_timeout,
     utc_now,
 )
 
@@ -83,29 +86,40 @@ class OpenAIProvider:
         if "temperature" in meta:
             body["temperature"] = meta["temperature"]
 
-        base = meta.get("openai_base_url", "https://api.openai.com")
-        url = f"{base.rstrip('/')}/v1/chat/completions"
+        raw_base = meta.get("openai_base_url") or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com"
+        base = raw_base.rstrip("/")
+        if base.endswith("/v1"):
+            url = f"{base}/chat/completions"
+        else:
+            url = f"{base}/v1/chat/completions"
+
         data = json.dumps(body).encode("utf-8")
         headers = {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
             "User-Agent": "review-ledger/0.1.1",
         }
-        request = urllib.request.Request(url, data=data, headers=headers, method="POST")
-        try:
-            with urllib.request.urlopen(request, timeout=MIN_REQUEST_TIMEOUT) as resp:
-                raw = resp.read().decode("utf-8")
-        except urllib.error.HTTPError as exc:
+
+        def do_request() -> str:
+            timeout = clamp_timeout(deadline)
+            req = urllib.request.Request(url, data=data, headers=headers, method="POST")
             try:
-                payload = exc.read().decode("utf-8")
-                parsed = json.loads(payload)
-                message = parsed.get("error", {}).get("message", exc.reason)
-            except Exception:
-                message = exc.reason
-            retry_after = _parse_retry_after_header(exc.headers.get("Retry-After"))
-            raise ApiError(exc.code, message, retry_after=retry_after) from None
-        except urllib.error.URLError as exc:
-            raise ApiError(0, str(exc.reason)) from None
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    return resp.read().decode("utf-8")
+            except urllib.error.HTTPError as exc:
+                try:
+                    payload = exc.read().decode("utf-8")
+                    parsed = json.loads(payload)
+                    message = parsed.get("error", {}).get("message", exc.reason)
+                except Exception:
+                    message = exc.reason
+                headers_obj = getattr(exc, "headers", None)
+                retry_after = _parse_retry_after_header(headers_obj.get("Retry-After") if headers_obj else None)
+                raise ApiError(exc.code, message, retry_after=retry_after) from None
+            except urllib.error.URLError as exc:
+                raise ApiError(0, str(exc.reason)) from None
+
+        raw = call_with_retry(do_request, log=log, deadline=deadline, sleep=sleep)
 
         try:
             payload = json.loads(raw)
@@ -116,7 +130,9 @@ class OpenAIProvider:
         if not choices:
             raise ApiError(0, "no choices returned by OpenAI API")
         message_obj = choices[0].get("message", {})
-        content = message_obj.get("content", "")
+        content = message_obj.get("content") or ""
+        finish_reason = choices[0].get("finish_reason")
+        completion = "truncated" if finish_reason == "length" else "complete"
 
         return ProviderResult(
             chunks=choices,
@@ -126,7 +142,7 @@ class OpenAIProvider:
             model_version=payload.get("model"),
             response_id=payload.get("id"),
             usage=payload.get("usage", {}),
-            completion="complete",
+            completion=completion,
         )
 
     def probe(
@@ -138,35 +154,43 @@ class OpenAIProvider:
         deadline: float | None = None,
         sleep: Callable[[float], None] | None = None,
     ) -> ProbeResult:
-        base = meta.get("openai_base_url", "https://api.openai.com")
-        url = f"{base.rstrip('/')}/v1/models"
+        raw_base = meta.get("openai_base_url") or os.environ.get("OPENAI_BASE_URL") or "https://api.openai.com"
+        base = raw_base.rstrip("/")
+        if base.endswith("/v1"):
+            url = f"{base}/models"
+        else:
+            url = f"{base}/v1/models"
+
         headers = {
             "Authorization": f"Bearer {api_key}",
             "User-Agent": "review-ledger/0.1.1",
         }
-        request = urllib.request.Request(url, headers=headers, method="GET")
-        try:
-            with urllib.request.urlopen(request, timeout=MIN_REQUEST_TIMEOUT) as resp:
-                raw = resp.read().decode("utf-8")
-        except urllib.error.HTTPError as exc:
+
+        def do_probe() -> str:
+            timeout = clamp_timeout(deadline)
+            req = urllib.request.Request(url, headers=headers, method="GET")
             try:
-                payload = exc.read().decode("utf-8")
-                parsed = json.loads(payload)
-                message = parsed.get("error", {}).get("message", exc.reason)
-            except Exception:
-                message = exc.reason
-            retry_after = _parse_retry_after_header(exc.headers.get("Retry-After"))
-            raise ApiError(exc.code, message, retry_after=retry_after) from None
-        except urllib.error.URLError as exc:
-            raise ApiError(0, str(exc.reason)) from None
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    return resp.read().decode("utf-8")
+            except urllib.error.HTTPError as exc:
+                try:
+                    payload = exc.read().decode("utf-8")
+                    parsed = json.loads(payload)
+                    message = parsed.get("error", {}).get("message", exc.reason)
+                except Exception:
+                    message = exc.reason
+                headers_obj = getattr(exc, "headers", None)
+                retry_after = _parse_retry_after_header(headers_obj.get("Retry-After") if headers_obj else None)
+                raise ApiError(exc.code, message, retry_after=retry_after) from None
+            except urllib.error.URLError as exc:
+                raise ApiError(0, str(exc.reason)) from None
+
+        raw = call_with_retry(do_probe, log=log, deadline=deadline, sleep=sleep)
 
         try:
             data = json.loads(raw)
         except json.JSONDecodeError as exc:
-            raise ApiError(
-                0, f"invalid JSON from /v1/models: {exc}"
-            ) from None
-        models = data.get("data", [])
+            raise ApiError(0, f"invalid JSON response from /v1/models: {exc}") from None
         rows = ["| Model ID |", "|---|"]
         for m in models:
             model_id = m.get("id", "?")
