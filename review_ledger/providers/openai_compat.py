@@ -7,6 +7,7 @@ API credentials are read from OPENAI_API_KEY and are never printed or written to
 from __future__ import annotations
 
 import json
+import math
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -133,7 +134,7 @@ class OpenAIProvider:
         if not choices:
             raise ApiError(0, "no choices returned by OpenAI API")
         message_obj = choices[0].get("message", {})
-        content = message_obj.get("content") or ""
+        content = message_obj.get("content") if message_obj.get("content") is not None else ""
         finish_reason = choices[0].get("finish_reason")
         completion = "truncated" if finish_reason == "length" else "complete"
 
