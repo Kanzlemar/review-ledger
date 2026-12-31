@@ -130,8 +130,8 @@ class OpenAIProvider:
         if not isinstance(payload, dict):
             raise ApiError(0, "unexpected response shape from API")
 
-        choices = payload.get("choices", [])
-        if not choices or not isinstance(choices[0], dict):
+        choices = payload.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
             raise ApiError(0, "no choices returned by OpenAI API")
         message_obj = choices[0].get("message", {})
         if not isinstance(message_obj, dict):
