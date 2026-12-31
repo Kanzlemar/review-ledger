@@ -34,7 +34,6 @@ def _parse_retry_after_header(value: str | None) -> float | None:
         return None
     try:
         secs = float(stripped)
-        import math
         if secs >= 0 and math.isfinite(secs):
             return secs
     except ValueError:
