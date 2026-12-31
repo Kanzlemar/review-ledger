@@ -128,13 +128,15 @@ class OpenAIProvider:
             raise ApiError(0, f"invalid JSON response: {exc}") from None
 
         if not isinstance(payload, dict):
-            raise ApiError(0, "invalid JSON response: expected object")
+            raise ApiError(0, "unexpected response shape from API")
 
         choices = payload.get("choices", [])
-        if not choices:
+        if not choices or not isinstance(choices[0], dict):
             raise ApiError(0, "no choices returned by OpenAI API")
         message_obj = choices[0].get("message", {})
-        content = message_obj.get("content") if message_obj.get("content") is not None else ""
+        if not isinstance(message_obj, dict):
+            raise ApiError(0, "invalid message format in response")
+        content = message_obj.get("content") or ""
         finish_reason = choices[0].get("finish_reason")
         completion = "truncated" if finish_reason == "length" else "complete"
 
