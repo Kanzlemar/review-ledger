@@ -1,22 +1,19 @@
-"""Offline tests for the OpenAI-compatible provider."""
-
 from __future__ import annotations
 
-import json
-import urllib.error
 import email.message
 import io
+import json
 import unittest
 from unittest import mock
+import urllib.error
 
 from review_ledger.providers import (
-    OpenAIProvider,
     PROVIDERS,
     ApiError,
     BriefError,
+    OpenAIProvider,
     get_provider,
 )
-
 
 def _http_error(code: int, body: str, headers: dict[str, str] | None = None) -> urllib.error.HTTPError:
     hdrs = email.message.Message()

@@ -163,8 +163,9 @@ class OpenAIProvider:
         try:
             data = json.loads(raw)
         except json.JSONDecodeError as exc:
-            raise ApiError(0, f"invalid JSON from /v1/models: {exc}") from None
-
+            raise ApiError(
+                0, f"invalid JSON from /v1/models: {exc}"
+            ) from None
         models = data.get("data", [])
         rows = ["| Model ID |", "|---|"]
         for m in models:
