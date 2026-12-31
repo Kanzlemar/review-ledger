@@ -7,6 +7,7 @@ API credentials are read from OPENAI_API_KEY and are never printed or written to
 from __future__ import annotations
 
 import json
+import math
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -34,7 +35,7 @@ def _parse_retry_after_header(value: str | None) -> float | None:
         return None
     try:
         secs = float(stripped)
-        if secs >= 0 and secs == secs:
+        if secs >= 0 and math.isfinite(secs):
             return secs
     except ValueError:
         pass
@@ -125,6 +126,9 @@ class OpenAIProvider:
             payload = json.loads(raw)
         except json.JSONDecodeError as exc:
             raise ApiError(0, f"invalid JSON response: {exc}") from None
+
+        if not isinstance(payload, dict):
+            raise ApiError(0, "invalid JSON response: expected object")
 
         choices = payload.get("choices", [])
         if not choices:
