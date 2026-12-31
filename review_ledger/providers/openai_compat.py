@@ -7,7 +7,6 @@ API credentials are read from OPENAI_API_KEY and are never printed or written to
 from __future__ import annotations
 
 import json
-import math
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -35,6 +34,7 @@ def _parse_retry_after_header(value: str | None) -> float | None:
         return None
     try:
         secs = float(stripped)
+        import math
         if secs >= 0 and math.isfinite(secs):
             return secs
     except ValueError:
