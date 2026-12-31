@@ -128,7 +128,7 @@ class OpenAIProvider:
             raise ApiError(0, f"invalid JSON response: {exc}") from None
 
         if not isinstance(payload, dict):
-            raise ApiError(0, "unexpected response shape from API")
+            raise ApiError(0, "unexpected response shape from OpenAI API")
 
         choices = payload.get("choices")
         if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
