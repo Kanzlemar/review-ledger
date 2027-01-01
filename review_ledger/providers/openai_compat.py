@@ -139,11 +139,6 @@ class OpenAIProvider:
         content = message_obj.get("content")
         if not isinstance(content, str):
             raise ApiError(0, "unexpected content type in OpenAI response")
-        if not isinstance(message_obj, dict):
-            raise ApiError(0, "invalid message format in response")
-        content = message_obj.get("content")
-        if not isinstance(content, str):
-            content = str(content) if content is not None else ""
         finish_reason = choices[0].get("finish_reason")
         completion = "truncated" if finish_reason == "length" else "complete"
 
@@ -157,7 +152,6 @@ class OpenAIProvider:
             usage=payload.get("usage", {}),
             completion=completion,
         )
-
     def probe(
         self,
         meta: dict[str, Any],
