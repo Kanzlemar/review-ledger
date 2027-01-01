@@ -133,8 +133,12 @@ class OpenAIProvider:
         choices = payload.get("choices")
         if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
             raise ApiError(0, "no choices returned by OpenAI API")
-            raise ApiError(0, "no choices returned by OpenAI API")
         message_obj = choices[0].get("message", {})
+        if not isinstance(message_obj, dict):
+            raise ApiError(0, "invalid message format in response")
+        content = message_obj.get("content")
+        if not isinstance(content, str):
+            raise ApiError(0, "unexpected content type in OpenAI response")
         if not isinstance(message_obj, dict):
             raise ApiError(0, "invalid message format in response")
         content = message_obj.get("content")
