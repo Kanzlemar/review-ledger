@@ -175,7 +175,7 @@ class OpenAIProvider:
             "User-Agent": "review-ledger/0.1.1",
         }
 
-        def do_probe() -> str:
+        def do_request() -> str:
             timeout = clamp_timeout(deadline)
             req = urllib.request.Request(url, headers=headers, method="GET")
             try:
@@ -194,22 +194,25 @@ class OpenAIProvider:
             except urllib.error.URLError as exc:
                 raise ApiError(0, str(exc.reason)) from None
 
-        raw = call_with_retry(do_probe, log=log, deadline=deadline, sleep=sleep)
-
+        raw = call_with_retry(do_request, log=log, deadline=deadline, sleep=sleep)
         try:
-            data = json.loads(raw)
+            payload = json.loads(raw)
         except json.JSONDecodeError as exc:
-            raise ApiError(0, f"invalid JSON response from /v1/models: {exc}") from None
-        rows = ["| Model ID |", "|---|"]
-        for m in models:
-            model_id = m.get("id", "?")
-            rows.append(f"| {model_id} |")
-        table_md = "\n".join(rows)
-        markdown_body = f"# OpenAI models available\n\n{table_md}\n"
-        return ProbeResult(
-            probed_at=utc_now(),
-            models_listed=models,
-            probes=[],
-            markdown_body=markdown_body,
-            table=table_md,
-        )
+            raise ApiError(0, f"invalid JSON response: {exc}") from None
+
+        if not isinstance(payload, dict):
+            raise ApiError(0, "unexpected response shape from OpenAI API")
+
+        data = payload.get("data")
+        if not isinstance(data, list):
+            raise ApiError(0, "no models list returned by OpenAI API")
+
+        models_listed: list[dict[str, Any]] = []
+        for item in data:
+            if isinstance(item, dict):
+                model_id = item.get("id")
+                if isinstance(model_id, str) and model_id:
+                    models_listed.append(item)
+
+        table = {m["id"]: m for m in models_listed if "id" in m}
+        return ProbeResult(models_listed=models_listed, table=table)
